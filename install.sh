@@ -423,6 +423,9 @@ if [ "${RUN_NODE_HERE:-n}" = "y" ] || [ "${RUN_NODE_HERE:-n}" = "Y" ]; then
     NODE_PKG="."
     [ -d "$SRC_DIR/cmd/openflux-node" ] && NODE_PKG="./cmd/openflux-node"
     ( cd "$SRC_DIR" && go build -o "$BIN_DIR/universal-bypass-tool" "$NODE_PKG" )
+    # The guard is what makes a self-update reversible: it lives outside the binary, so it still works when a new core cannot start.
+    "$BIN_DIR/universal-bypass-tool" --write-guard "$BIN_DIR/openflux-guard.sh" || warn "Could not write the update guard - the node will not update itself"
+    rm -f "$BIN_DIR/update.state" "$BIN_DIR/universal-bypass-tool.prev" "$BIN_DIR/universal-bypass-tool.new"
 fi
 
 # Optional: controlplane always serves its own embedded panel at /admin/ regardless (see admin.html).
@@ -936,6 +939,7 @@ NODEAGENT_TOKEN=$NODE_TOKEN
 NODEAGENT_PORT_RANGE_SIZE=$NODE_PORT_RANGE_SIZE
 NODEAGENT_CAPTCHA_SOLVE_MODE=$NODE_CAPTCHA_SOLVE_MODE
 GOMEMLIMIT=${NODE_MEMORY_LIMIT_MB}MiB
+NODEAGENT_AUTOUPDATE=$(read_existing_env NODEAGENT_AUTOUPDATE "$NODEAGENT_ENV_FILE" | grep -x '0' || echo 1)
 EOF
     chmod 600 "$NODEAGENT_ENV_FILE"
 
@@ -948,6 +952,7 @@ Wants=openflux-controlplane.service
 [Service]
 Type=simple
 EnvironmentFile=/etc/openflux/nodeagent.env
+ExecStartPre=-/opt/openflux/bin/openflux-guard.sh /opt/openflux/bin/universal-bypass-tool
 ExecStartPre=/bin/sh -c 'iptables -C OUTPUT -p tcp --tcp-flags RST RST -m mark ! --mark 0x2547 -j DROP 2>/dev/null || iptables -A OUTPUT -p tcp --tcp-flags RST RST -m mark ! --mark 0x2547 -j DROP'
 ExecStartPre=/bin/sh -c 'iptables -C OUTPUT -p icmp --icmp-type port-unreachable -j DROP 2>/dev/null || iptables -A OUTPUT -p icmp --icmp-type port-unreachable -j DROP'
 ExecStart=/opt/openflux/bin/universal-bypass-tool --exit-node --managed --control-url ${NODEAGENT_CONTROL_URL} --node-token ${NODEAGENT_TOKEN} --port-range-size ${NODEAGENT_PORT_RANGE_SIZE} --captcha-solve-mode ${NODEAGENT_CAPTCHA_SOLVE_MODE}
