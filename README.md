@@ -1,68 +1,57 @@
-# OpenFlux deployer
+# OpenFlux Deploy
 
-**English** | [Русский](README.ru.md)
+**Русский** | [English](README.en.md)
 
-Shell scripts that install OpenFlux server on a fresh Debian/Ubuntu or AlmaLinux/RHEL-family VPS: the controlplane, PostgreSQL, Nginx, a TLS certificate and an optional first exit node. Run them as root on the target VPS. The Android app's **Deploy** tab runs `install.sh` over SSH the same way.
+Установщики одной командой для развёртывания [openflux-server](https://github.com/wlruscfd/openflux-server) (`controlplane`, опциональная веб-панель SvelteKit на Bun и первый управляемый выходной узел `openflux-nodeagent`) на Linux VPS.
 
-## Quick start
+В семействе OpenFlux этот репозиторий отвечает за установку и удаление серверной части. Клиентское приложение — [openflux-app](https://github.com/wlruscfd/openflux-app), каталог подписанных скриптов — [openflux-transports](https://github.com/wlruscfd/openflux-transports).
+
+## Быстрый старт
+
+Запускайте на целевом VPS от `root`:
 
 ```bash
-# install on a fresh VPS without questions
+# Интерактивная установка (или переустановка поверх существующей)
+curl -fsSL https://raw.githubusercontent.com/wlruscfd/openflux-deploy/main/install.sh -o install.sh && sudo bash install.sh
+
+# Установка без вопросов для чистого VPS (поддержка OPENFLUX_LANG=en)
 curl -fsSL https://raw.githubusercontent.com/wlruscfd/openflux-deploy/main/easy-install.sh | sudo bash
 
-# redeploy or update in place (keeps database, token pepper and admin token)
-curl -fsSL https://raw.githubusercontent.com/wlruscfd/openflux-deploy/main/install.sh | sudo bash
-
-# remove everything this repository installed
+# Полное удаление (с резервной копией БД и env в /root/openflux-uninstall-*)
 curl -fsSL https://raw.githubusercontent.com/wlruscfd/openflux-deploy/main/uninstall.sh | sudo bash
 ```
 
-`install.sh` asks a few questions; every question can be pre-answered through an environment variable. `easy-install.sh` wraps it with defaults and prints the panel address and admin token. `uninstall.sh` requires typing `DELETE` (or `CONFIRM=yes`) and saves a database dump unless `NO_BACKUP=y`.
+Скрипт `install.sh` можно безопасно запускать повторно: БД PostgreSQL, `CONTROLPLANE_TOKEN_PEPPER` и уже выданные ключи сохраняются, а перед обновлением делается дамп в `/opt/openflux/backups/`.
 
-## Where it fits
+## Что разворачивается и проверка
 
-| Repository | Relation |
-| --- | --- |
-| [openflux-server](https://github.com/wlruscfd/openflux-server) | Installed on the VPS: `controlplane`, the web panel and the managed exit node |
-| [openflux-app](https://github.com/wlruscfd/openflux-app) | Android client; its Deploy tab runs `install.sh` over SSH |
-| [openflux-transports](https://github.com/wlruscfd/openflux-transports) | Signed transport packages downloaded by the app and node |
-
-## What gets installed
-
-- `openflux` system user, `/opt/openflux/{bin,server,web}` and `/etc/openflux` environment files with mode `600`.
-- A local PostgreSQL role and database.
-- `openflux-controlplane.service`; optional SvelteKit web panel in `openflux-web.service` (falls back to the embedded panel).
-- Nginx and TLS in `domain`, `ip` or `http` mode; optional first exit node in `openflux-nodeagent.service`.
-
-## Build and check
-
-There is nothing to compile: these are Bash scripts for Linux. Check their syntax with:
+- Системный пользователь `openflux`, исходники и бинарники в `/opt/openflux/` (`/opt/openflux/bin/controlplane` и `/opt/openflux/bin/universal-bypass-tool`), конфигурация `/etc/openflux/*.env` (`chmod 600`).
+- Локальная БД PostgreSQL и юниты systemd: `openflux-controlplane`, опционально `openflux-web` и `openflux-nodeagent`.
+- В режимах `domain` и `ip` — Nginx + TLS (Let's Encrypt через certbot или самоподписанный резерв); в режиме `http` — открытый HTTP без Nginx.
+- Локальная проверка синтаксиса скриптов и состояния сервисов на VPS:
 
 ```bash
 bash -n install.sh easy-install.sh uninstall.sh
+systemctl status openflux-controlplane openflux-web openflux-nodeagent
+journalctl -u openflux-nodeagent -f
 ```
 
-## Repository layout
+## Структура репозитория
 
-| Path | Purpose |
+| Файл | Назначение |
 | --- | --- |
-| `install.sh` | Main installer and interactive/scripted redeploy |
-| `easy-install.sh` | Unattended wrapper that detects defaults and calls `install.sh` |
-| `uninstall.sh` | Removes services, files, database and certificate |
-| `docs/install.md` | Full options, non-interactive variables, backups and troubleshooting |
-| `README.md`, `README.ru.md` | Short overview in English and Russian |
+| `install.sh` | Основной установщик (интерактивный и через env-переменные; также вызывается вкладкой **Деплой** в `openflux-app`) |
+| `easy-install.sh` | Автоустановка на чистый VPS без вопросов (подбирает порты, при нехватке RAM создаёт swap 2 ГБ) |
+| `uninstall.sh` | Удаление сервисов, БД, конфигов Nginx/certbot и правил iptables (`CONFIRM=yes`, `NO_BACKUP=y`, `REMOVE_GO=y`) |
+| `docs/install.ru.md`, `docs/install.md` | Подробные параметры, неинтерактивный запуск, структура путей, отладка IP-сертификата и капчи |
+| `README.md`, `README.en.md` | Краткий обзор на русском и английском |
 
-## Documentation
+## Подробнее и ограничения
 
-Read [docs/install.md](docs/install.md) for interactive questions, every environment variable, redeploy backups and troubleshooting. Russian version: [docs/install.ru.md](docs/install.ru.md).
+- Полное описание переменных окружения, переустановки и диагностики см. в [руководстве по установке](docs/install.ru.md).
+- Поддерживаются только `root` на Debian/Ubuntu и семействах AlmaLinux/RHEL; `easy-install.sh` проверяет наличие не менее `2500 МБ` на диске под `/opt`.
+- Короткоживущие IP-сертификаты Let's Encrypt менее стабильны, чем доменные; при сбое выпуска `install.sh` автоматически откатывается на самоподписанный сертификат. Режим `http` передаёт админ-токен в открытом виде.
 
-## Limitations
+## Лицензия
 
-- Linux VPS only; run on the target machine as root, not over SSH from a workstation.
-- TLS `ip` mode uses Let's Encrypt short-lived IP certificates when available and falls back to a self-signed certificate; `domain` mode is the better-tested path.
-- Ports `443`/`80` (or the chosen `HTTPS_PORT`/`CONTROLPLANE_PORT`) must be reachable from the internet.
-- Uninstall leaves system packages such as PostgreSQL, Nginx, snapd and git in place; Go in `/usr/local/go` is removed only with `REMOVE_GO=y`.
-
-## License
-
-GNU GPL v3.0 or later. See [LICENSE](LICENSE), [COPYRIGHT](COPYRIGHT) and [NOTICE](NOTICE).
+GNU General Public License v3.0 or later. См. [LICENSE](LICENSE), [COPYRIGHT](COPYRIGHT) и [NOTICE](NOTICE).

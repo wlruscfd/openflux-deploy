@@ -1,6 +1,6 @@
 # Deploy guide
 
-[Back to README](../README.md) · Russian version: [install.ru.md](install.ru.md)
+[Back to README](../README.en.md) · Russian version: [install.ru.md](install.ru.md)
 
 ## Interactive install
 

@@ -1,6 +1,6 @@
 # Руководство по установке
 
-[К README](../README.ru.md) · English version: [install.md](install.md)
+[К README](../README.md) · English version: [install.md](install.md)
 
 ## Интерактивная установка
 
